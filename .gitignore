@@ -1,0 +1,28 @@
+# Build artifacts & dependencies
+target/
+**/target/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Binaries & release packages (upload these to GitHub Releases instead)
+*.exe
+*.dll
+*.pdb
+*.zip
+release/
+installer/*.exe
+
+# Runtime binaries, proprietary upscalers/SDKs, personal saves & caches
+runtime/
+cache/
+pgo-data*/
+*.profraw
+*.profdata
+
+# Logs & legacy scratch
+*.log
+*.err
+*.out
+launcher/

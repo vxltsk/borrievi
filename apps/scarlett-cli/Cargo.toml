@@ -1,0 +1,17 @@
+[package]
+name = "scarlett-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "scarlett-recomp"
+path = "src/main.rs"
+
+[dependencies]
+scarlett-pe.workspace = true
+scarlett-loader.workspace = true
+scarlett-hle.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

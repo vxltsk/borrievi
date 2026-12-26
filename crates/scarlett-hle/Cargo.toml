@@ -1,0 +1,10 @@
+[package]
+name = "scarlett-hle"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+scarlett-pe.workspace = true
+scarlett-loader.workspace = true
+tracing.workspace = true
+windows-sys.workspace = true
