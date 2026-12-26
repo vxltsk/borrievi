@@ -355,17 +355,19 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     child.env("LARP_SHADER_REPLACE", dir);
     if kind == Kind::Shaders {
-        // Keep Windows responsive (no PC/mouse/audio freeze) while Prepare Shaders runs:
-        // run at BELOW_NORMAL_PRIORITY_CLASS and leave 2 CPU threads free for the OS.
+        // Prevent PC/app/RAM freezes during Prepare Shaders:
+        // - Cap workers to half the logical cores (max 6) so nvwgf2umx.dll shader compiler
+        //   threads never spike 16 GB RAM into SSD pagefile thrashing.
+        // - Run at IDLE_PRIORITY_CLASS so Windows UI, mouse, Discord & audio ALWAYS stay smooth.
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
-        let safe_workers = cores.saturating_sub(2).clamp(2, 16);
+        let safe_workers = (cores / 2).clamp(2, 6);
         child.env("LARP_PIPELINE_WORKERS", safe_workers.to_string());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
-            child.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+            const IDLE_PRIORITY_CLASS: u32 = 0x0000_0040;
+            child.creation_flags(CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS);
         }
         return Ok(child);
     }
@@ -542,8 +544,10 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     }
 
     // BorrieVI verified fast loading-screen preloading, anti-freeze & smooth driving tuning:
-    // Uses ALL CPU threads (LARP_PIPELINE_WORKERS=max) during the loading screen without
-    // capping steady workers or wasting minutes on unused quad-mask/unseen PSO variants.
+    // Use half the logical cores (4..8) for pipeline workers so 16 GB RAM PCs never hit
+    // SSD pagefile thrashing / desktop freezes while loading.
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
+    let play_workers = (cores / 2).clamp(4, 8);
     child
         .env("LARP_FRAME_RATE", "60")
         .env("LARP_DRIVER_CACHE_TRIM", "1")
@@ -554,7 +558,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .env("LARP_PRELOAD_NO_DEPTH", "shadows")
         .env("LARP_KEEP_DRAWN_PIPELINES", "1")
         .env("LARP_KEEP_WORLD_LOAD", "1")
-        .env("LARP_PIPELINE_WORKERS", "max")
+        .env("LARP_PIPELINE_WORKERS", play_workers.to_string())
         .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
         .env("LARP_RT_FAST_TRACE", "top")
