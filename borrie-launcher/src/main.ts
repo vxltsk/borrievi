@@ -4659,7 +4659,7 @@ function mountShell(): void {
               </button>
             </div>
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check GitHub (vxltsk/borrievi) voor BorrieVI updates">
-              <span class="rail-update-ver">v1.0.4</span>
+              <span class="rail-update-ver">v1.0.5</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>
