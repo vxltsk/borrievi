@@ -86,6 +86,7 @@ import './shell.css'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'Play', label: 'Play', icon: icons.play },
+  { id: 'Multiplayer', label: 'Multiplayer', icon: icons.chat },
   { id: 'Setup', label: 'PC Setup', icon: icons.setup },
   { id: 'Settings', label: 'Settings', icon: icons.settings },
   { id: 'Runtimes', label: 'Runtimes', icon: icons.runtimes },
@@ -679,6 +680,10 @@ function getTopbarSubtitle(): string {
         ? t('{0} / {1} verified · SHA-256', verified, packages.length)
         : t('Signed runtimes & MFG-Unlocker')
     }
+    case 'Multiplayer':
+      return mpState.connected
+        ? `Connected to ${mpState.serverName} (${mpState.players.length} online)`
+        : 'Connect to a BorrieVI VPS server or host your own in 1 line'
     case 'Console':
       return t('{0} lines captured', logLines.length.toLocaleString(getLanguage()))
   }
@@ -2859,6 +2864,9 @@ function renderPane(): void {
       pane.innerHTML = renderRuntimes()
       drawRuntimeProgress()
       break
+    case 'Multiplayer':
+      pane.innerHTML = renderMultiplayer()
+      break
     case 'Console':
       pane.innerHTML = renderConsole()
       appendConsoleLines(logLines, true)
@@ -3455,6 +3463,178 @@ function renderSetupRow(check: SetupCheck): string {
     </article>`
 }
 
+const MP_VPS_CMD =
+  'curl -fsSL https://raw.githubusercontent.com/vxltsk/borrievi/main/multiplayer/install-vps.sh | sudo bash'
+
+const mpState: {
+  host: string
+  name: string
+  connected: boolean
+  connecting: boolean
+  serverName: string
+  udpPort: number
+  playerId: number | null
+  players: { id: number; name: string }[]
+  chat: { from: string; text: string }[]
+  error: string
+  ws: WebSocket | null
+} = {
+  host: '127.0.0.1:7778',
+  name: 'Borrie',
+  connected: false,
+  connecting: false,
+  serverName: '',
+  udpPort: 7777,
+  playerId: null,
+  players: [],
+  chat: [],
+  error: '',
+  ws: null,
+}
+
+function mpDisconnect(): void {
+  if (mpState.ws) {
+    try {
+      mpState.ws.close()
+    } catch {}
+    mpState.ws = null
+  }
+  mpState.connected = false
+  mpState.connecting = false
+  mpState.playerId = null
+  mpState.players = []
+  if (tab === 'Multiplayer') renderPane()
+}
+
+function mpConnect(): void {
+  mpDisconnect()
+  mpState.error = ''
+  mpState.connecting = true
+  if (tab === 'Multiplayer') renderPane()
+  const raw = mpState.host.replace(/^https?:\/\//i, '').replace(/^wss?:\/\//i, '').replace(/\/+$/, '')
+  const url = `ws://${raw}/ws`
+  try {
+    const ws = new WebSocket(url)
+    mpState.ws = ws
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'join', name: mpState.name }))
+    }
+    ws.onmessage = ev => {
+      try {
+        const msg = JSON.parse(String(ev.data))
+        if (msg.type === 'welcome' && mpState.playerId === null) {
+          mpState.connected = true
+          mpState.connecting = false
+          mpState.playerId = msg.player_id
+          mpState.serverName = msg.server_name || 'BorrieVI Server'
+          mpState.udpPort = msg.udp_port || 7777
+          mpState.players = (msg.players || []).map((p: { id: number; name: string }) => ({
+            id: p.id,
+            name: p.name,
+          }))
+          mpState.chat.push({ from: 'System', text: `Connected to ${mpState.serverName} (UDP :${mpState.udpPort})` })
+        } else if (msg.type === 'player_joined') {
+          if (!mpState.players.some(p => p.id === msg.id)) {
+            mpState.players.push({ id: msg.id, name: msg.name })
+          }
+          mpState.chat.push({ from: 'System', text: `${msg.name} joined the server.` })
+        } else if (msg.type === 'player_left') {
+          mpState.players = mpState.players.filter(p => p.id !== msg.id)
+          mpState.chat.push({ from: 'System', text: `${msg.name} left the server.` })
+        } else if (msg.type === 'chat') {
+          mpState.chat.push({ from: msg.from, text: msg.text })
+          if (mpState.chat.length > 60) mpState.chat.shift()
+        }
+        if (tab === 'Multiplayer') renderPane()
+      } catch {}
+    }
+    ws.onerror = () => {
+      mpState.error = `Could not reach ${url}. Check server IP/port (default :7778).`
+      mpState.connecting = false
+      mpState.connected = false
+      if (tab === 'Multiplayer') renderPane()
+    }
+    ws.onclose = () => {
+      mpState.connected = false
+      mpState.connecting = false
+      mpState.ws = null
+      if (tab === 'Multiplayer') renderPane()
+    }
+  } catch (err) {
+    mpState.error = String(err)
+    mpState.connecting = false
+    if (tab === 'Multiplayer') renderPane()
+  }
+}
+
+function mpSendChat(text: string): void {
+  if (!mpState.ws || mpState.ws.readyState !== WebSocket.OPEN) return
+  mpState.ws.send(JSON.stringify({ type: 'chat', text }))
+}
+
+function renderMultiplayer(): string {
+  const playerTags = mpState.players.length
+    ? mpState.players
+        .map(p => `<span class="runtime-tag">${esc(p.name)} (#${p.id})</span>`)
+        .join(' ')
+    : '<span class="runtime-detail">No players connected yet.</span>'
+  const chatRows = mpState.chat.length
+    ? mpState.chat
+        .map(
+          c =>
+            `<div style="padding:3px 0;font-size:13px;"><strong style="color:var(--accent);">${esc(c.from)}:</strong> ${esc(c.text)}</div>`,
+        )
+        .join('')
+    : '<div class="runtime-detail">Connect to a BorrieVI VPS server to chat & sync.</div>'
+
+  return `
+    <section class="card" style="padding:18px;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <h2 class="runtime-title" style="margin:0;">BorrieVI Multiplayer Server</h2>
+          <p class="runtime-detail" style="margin:4px 0 0;">Connect to your VPS (UDP 30Hz sync + WebSocket lobby & chat).</p>
+        </div>
+        <span class="runtime-tag">${mpState.connected ? `ONLINE · ${mpState.players.length} players` : mpState.connecting ? 'CONNECTING…' : 'OFFLINE'}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;">
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--fg-muted);">
+          Server IP : Port
+          <input id="mp-host" type="text" class="text-input" value="${esc(mpState.host)}" placeholder="123.45.67.89:7778" ${mpState.connected ? 'disabled' : ''} />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--fg-muted);">
+          Username
+          <input id="mp-name" type="text" class="text-input" value="${esc(mpState.name)}" placeholder="Borrie" maxlength="24" ${mpState.connected ? 'disabled' : ''} />
+        </label>
+        <button type="button" class="btn primary" data-action="mp-connect">
+          ${mpState.connected ? 'Disconnect' : mpState.connecting ? 'Connecting…' : 'Connect'}
+        </button>
+      </div>
+      ${mpState.error ? `<p style="color:var(--danger);margin:10px 0 0;font-size:13px;">${esc(mpState.error)}</p>` : ''}
+    </section>
+
+    <section class="card" style="padding:18px;margin-bottom:14px;">
+      <h3 class="card-title" style="margin:0 0 8px;">Online Players</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">${playerTags}</div>
+      <h3 class="card-title" style="margin:0 0 8px;">Server Chat</h3>
+      <div style="max-height:170px;overflow-y:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px;">
+        ${chatRows}
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input id="mp-chat-input" type="text" class="text-input" style="flex:1;" placeholder="Type a message…" ${mpState.connected ? '' : 'disabled'} />
+        <button type="button" class="btn sm primary" data-action="mp-send" ${mpState.connected ? '' : 'disabled'}>Send</button>
+      </div>
+    </section>
+
+    <section class="card" style="padding:18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
+        <h3 class="card-title" style="margin:0;">1-Line Ubuntu/Debian VPS Install</h3>
+        <button type="button" class="btn sm" data-action="mp-copy-vps">Copy command</button>
+      </div>
+      <pre style="margin:0;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px;overflow-x:auto;color:var(--accent);">${esc(MP_VPS_CMD)}</pre>
+      <p class="runtime-detail" style="margin:8px 0 0;">Opens UDP :7777 (30Hz state sync) & TCP :7778 (lobby/chat/status). 3D remote ped/vehicle spawning uses <code>multiplayer/offsets.toml</code>.</p>
+    </section>`
+}
+
 function renderSaves(): string {
   if (!config.paths.dataDir) return ''
   const list = saveSources ?? []
@@ -3738,6 +3918,29 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       }
       break
     }
+    case 'mp-connect':
+      if (mpState.connected) {
+        mpDisconnect()
+      } else {
+        const hostEl = document.getElementById('mp-host') as HTMLInputElement | null
+        const nameEl = document.getElementById('mp-name') as HTMLInputElement | null
+        if (hostEl) mpState.host = hostEl.value.trim() || '127.0.0.1:7778'
+        if (nameEl) mpState.name = nameEl.value.trim() || 'Borrie'
+        mpConnect()
+      }
+      break
+    case 'mp-send': {
+      const chatEl = document.getElementById('mp-chat-input') as HTMLInputElement | null
+      if (chatEl && chatEl.value.trim()) {
+        mpSendChat(chatEl.value.trim())
+        chatEl.value = ''
+      }
+      break
+    }
+    case 'mp-copy-vps':
+      void navigator.clipboard?.writeText(MP_VPS_CMD)
+      setNotice('1-line VPS install command copied to clipboard!')
+      break
     case 'goto-saves':
       selectTab('Setup')
       void refreshSetup()
@@ -4425,7 +4628,7 @@ function mountShell(): void {
               </button>
             </div>
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check GitHub (vxltsk/borrievi) voor BorrieVI updates">
-              <span class="rail-update-ver">v1.0.2</span>
+              <span class="rail-update-ver">v1.0.3</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>

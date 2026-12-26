@@ -1,0 +1,17 @@
+# BorrieVI Multiplayer — Game Memory Offsets (build b99f876b)
+# Plug in discovered RVA offsets from game_scarlett_master.exe to enable
+# live 3D ped/vehicle position reading & remote entity spawning in-world.
+# Without offsets, BorrieVI Multiplayer still connects for lobby, live player
+# list, ping, and global chat.
+
+[build]
+id = "b99f876b"
+
+[player]
+# RVA to local player ped pointer / world coordinates (fill in via Cheat Engine / IDA)
+local_ped_ptr = "0x0"
+pos_x_offset = "0x90"
+pos_y_offset = "0x94"
+pos_z_offset = "0x98"
+yaw_offset = "0x9C"
+vehicle_ptr_offset = "0x0"

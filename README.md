@@ -46,6 +46,19 @@ A custom Windows x64 runtime & **Vice Neon** launcher for Xbox Series X|S (Scarl
 
 ---
 
+## Multiplayer (1-Line VPS Install)
+
+Deploy a dedicated **BorrieVI Multiplayer Server** (UDP `7777` 30 Hz state sync + WebSocket/HTTP `7778` lobby, chat & `/status`) on any Ubuntu/Debian VPS with a single command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vxltsk/borrievi/main/multiplayer/install-vps.sh | sudo bash
+```
+
+Then open **BorrieVI → Multiplayer**, enter `<YOUR_VPS_IP>:7778` + your username, and click **Connect**.
+*(3D remote ped/vehicle spawning in-world hooks into `multiplayer/offsets.toml` for build `b99f876b`.)*
+
+---
+
 ## Building a New Release (Maintainers)
 
 1. Bump the version number in:
