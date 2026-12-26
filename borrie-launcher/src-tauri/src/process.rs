@@ -355,6 +355,18 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     child.env("LARP_SHADER_REPLACE", dir);
     if kind == Kind::Shaders {
+        // Keep Windows responsive (no PC/mouse/audio freeze) while Prepare Shaders runs:
+        // run at BELOW_NORMAL_PRIORITY_CLASS and leave 2 CPU threads free for the OS.
+        let cores = std::thread::available_parallelism().map_or(4, usize::from);
+        let safe_workers = cores.saturating_sub(2).clamp(2, 16);
+        child.env("LARP_PIPELINE_WORKERS", safe_workers.to_string());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+            child.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+        }
         return Ok(child);
     }
 
@@ -529,9 +541,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
-    // BorrieVI verified loading-screen preloading, anti-freeze, 6 GB VRAM & smooth driving tuning:
-    // Preloads graphics, graphics_no_depth, quad-mask variants, and world-load pipelines on the
-    // loading screen (8 workers) instead of stalling in-game (4 workers fallback for any unseen PSO).
+    // BorrieVI verified fast loading-screen preloading, anti-freeze & smooth driving tuning:
+    // Uses ALL CPU threads (LARP_PIPELINE_WORKERS=max) during the loading screen without
+    // capping steady workers or wasting minutes on unused quad-mask/unseen PSO variants.
     child
         .env("LARP_FRAME_RATE", "60")
         .env("LARP_DRIVER_CACHE_TRIM", "1")
@@ -539,12 +551,10 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .env("LARP_DSTORAGE_WORKERS", "4")
         .env("LARP_INFLATE_CACHE_MB", "128")
         .env("LARP_PRELOAD", "1")
-        .env("LARP_PRELOAD_NO_DEPTH", "all")
-        .env("LARP_QUAD_PREWARM", "1")
+        .env("LARP_PRELOAD_NO_DEPTH", "shadows")
         .env("LARP_KEEP_DRAWN_PIPELINES", "1")
         .env("LARP_KEEP_WORLD_LOAD", "1")
-        .env("LARP_PIPELINE_WORKERS", "8")
-        .env("LARP_IN_WORLD_PIPELINE_WORKERS", "4")
+        .env("LARP_PIPELINE_WORKERS", "max")
         .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
         .env("LARP_RT_FAST_TRACE", "top")
