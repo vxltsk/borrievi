@@ -516,6 +516,8 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     }
 
     // BorrieVI verified fast-pipeline, anti-freeze, 6 GB VRAM & smooth driving tuning:
+    // Note: do NOT set LARP_PRELOAD_NO_DEPTH=drawn or low IN_WORLD_PIPELINE_WORKERS,
+    // which causes 500+ graphics_no_depth pipelines to stall & drop draws in-game!
     child
         .env("LARP_FRAME_RATE", "60")
         .env("LARP_DRIVER_CACHE_TRIM", "1")
@@ -523,8 +525,6 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .env("LARP_DSTORAGE_WORKERS", "4")
         .env("LARP_INFLATE_CACHE_MB", "128")
         .env("LARP_PIPELINE_WORKERS", "8")
-        .env("LARP_IN_WORLD_PIPELINE_WORKERS", "2")
-        .env("LARP_PRELOAD_NO_DEPTH", "drawn")
         .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
         .env("LARP_RT_FAST_TRACE", "top")
