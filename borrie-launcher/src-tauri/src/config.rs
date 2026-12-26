@@ -134,14 +134,24 @@ fn auto_tune_launch_and_settings(data_dir: &Path) -> LaunchOptions {
     let vram_gb = hw
         .vram_bytes
         .map_or(6.0, |b| b as f64 / (1024.0 * 1024.0 * 1024.0));
-    let is_nvidia = hw
+    let gpu_lower = hw
         .gpu
         .as_deref()
-        .map_or(true, |g| g.to_ascii_lowercase().contains("nvidia"));
+        .map(|g| g.to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_nvidia = gpu_lower.is_empty() || gpu_lower.contains("nvidia");
+    // RTX 50-series (Blackwell) has native DLSS 4 Multi-Frame Gen in the driver;
+    // loading MFGUnlocker.dll on RTX 50xx causes visual glitches & corruption!
+    let is_rtx_50 = gpu_lower.contains("rtx 50") || gpu_lower.contains("5090")
+        || gpu_lower.contains("5080") || gpu_lower.contains("5070")
+        || gpu_lower.contains("5060") || gpu_lower.contains("5050");
     let workers = (hw.logical_cores / 2).clamp(4, 12) as u8;
 
     let mut launch = LaunchOptions::default();
     launch.subrender_workers = workers;
+    if !is_nvidia || is_rtx_50 {
+        launch.use_mfg_unlocker = false;
+    }
 
     let (upscaler_mode, tex_detail, draw_scale, density, low_gpu_savers) = if vram_gb <= 6.5 {
         launch.console = "series-s".into();

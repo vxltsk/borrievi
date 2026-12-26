@@ -163,7 +163,21 @@ fn resolve_mfg_unlocker(
     launch: &config::LaunchOptions,
     streamline_present: bool,
 ) -> Result<Option<PathBuf>> {
-    if !launch.use_mfg_unlocker || !streamline_present {
+    // Never inject MFGUnlocker.dll on RTX 50-series (Blackwell) GPUs — they have
+    // native DLSS 4 MFG in the driver and the unlocker hook causes visual glitches.
+    let is_rtx_50 = crate::hardware::detect()
+        .gpu
+        .as_deref()
+        .map(|g| g.to_ascii_lowercase())
+        .is_some_and(|g| {
+            g.contains("rtx 50")
+                || g.contains("5090")
+                || g.contains("5080")
+                || g.contains("5070")
+                || g.contains("5060")
+                || g.contains("5050")
+        });
+    if !launch.use_mfg_unlocker || !streamline_present || is_rtx_50 {
         return Ok(None);
     }
     if !launch.mfg_unlocker.as_os_str().is_empty() {
