@@ -146,7 +146,7 @@ pub fn auto_tune_for_pc(data_dir: &Path, force_overwrite: bool) -> (LaunchOption
         || gpu_lower.contains("5070")
         || gpu_lower.contains("5060")
         || gpu_lower.contains("5050");
-    let workers = (hw.logical_cores / 2).clamp(4, 12) as u8;
+    let workers = (hw.logical_cores / 2).clamp(5, 8) as u8;
 
     let mut launch = LaunchOptions::default();
     launch.subrender_workers = workers;
