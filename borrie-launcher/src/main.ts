@@ -3889,6 +3889,28 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'open-logs':
       await invoke<void>('open_logs')
       break
+    case 'auto-optimize-pc': {
+      const btn = document.getElementById('rail-opt-btn') as HTMLButtonElement | null
+      const sub = document.getElementById('rail-opt-sub')
+      if (btn) btn.disabled = true
+      if (sub) sub.textContent = 'Detecteren…'
+      try {
+        const res = await invoke<{ launch: LaunchOptions; summary: string }>('auto_optimize_pc', {
+          dataDir: config.paths.dataDir,
+        })
+        config.launch = res.launch
+        await refreshSettings()
+        if (sub) sub.textContent = 'Toegepast!'
+        setNotice(res.summary)
+        renderPane()
+      } catch (err) {
+        if (sub) sub.textContent = 'Mislukt'
+        setNotice(err, true)
+      } finally {
+        if (btn) btn.disabled = false
+      }
+      break
+    }
     case 'clean-vram': {
       const btn = document.getElementById('rail-vram-btn') as HTMLButtonElement | null
       const sub = document.getElementById('rail-vram-sub')
@@ -4657,9 +4679,13 @@ function mountShell(): void {
                 <span class="rail-link-icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 1.8 3.6 9h4.2l-.9 5.2L12.4 7H8.2l1-5.2Z"/></svg></span>
                 <span class="rail-link-text"><strong>VRAM Opschonen</strong><small id="rail-vram-sub">Vrijmaken voor hogere FPS</small></span>
               </button>
+              <button type="button" class="rail-link auto-opt" id="rail-opt-btn" data-action="auto-optimize-pc" title="Detecteert automatisch je GPU & VRAM en zet de beste settings voor jouw PC">
+                <span class="rail-link-icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 9.7 5.5l4 .5-3 2.8.8 4-3.5-2-3.5 2 .8-4-3-2.8 4-.5L8 1.8Z"/></svg></span>
+                <span class="rail-link-text"><strong>Auto-Optimize PC</strong><small id="rail-opt-sub">Beste settings voor jouw GPU</small></span>
+              </button>
             </div>
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check GitHub (vxltsk/borrievi) voor BorrieVI updates">
-              <span class="rail-update-ver">v1.0.7</span>
+              <span class="rail-update-ver">v1.0.8</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>

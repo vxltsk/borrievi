@@ -154,6 +154,26 @@ async fn clean_vram() -> Reply<VramCleanResult> {
     .map_err(|error| error.to_string())?
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AutoOptimizeResult {
+    launch: LaunchOptions,
+    summary: String,
+}
+
+#[tauri::command]
+fn auto_optimize_pc(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<AutoOptimizeResult> {
+    let _lock = state.settings_io.lock().unwrap();
+    reply((|| {
+        let resolved_data = config::data_dir(&data_dir)?;
+        let (launch, summary) = config::auto_tune_for_pc(&resolved_data, true);
+        let mut cfg = Config::load(&state.base).unwrap_or_else(|_| Config::initial(&state.base));
+        cfg.launch = launch.clone();
+        cfg.save(&state.base)?;
+        Ok(AutoOptimizeResult { launch, summary })
+    })())
+}
+
 #[tauri::command]
 fn coop_mod_status(larp_exe: PathBuf) -> bool {
     larp_exe
@@ -553,6 +573,7 @@ fn main() {
             open_logs,
             open_link,
             clean_vram,
+            auto_optimize_pc,
             coop_mod_status,
             install_coop_mod,
             pc_checks,

@@ -125,33 +125,38 @@ impl Default for Theme {
     }
 }
 
-/// First-run hardware auto-tuning for new installs:
-/// Detects the PC's GPU vendor, dedicated VRAM, and CPU cores to pick the best
-/// launch preset and generate an initial `settings.ini` ONLY when `settings.ini`
-/// does not already exist (so existing user settings are never overwritten).
-fn auto_tune_launch_and_settings(data_dir: &Path) -> LaunchOptions {
+/// Hardware auto-tuning:
+/// Detects the PC's GPU vendor/series, dedicated VRAM, and CPU cores to pick the
+/// best launch preset (including DLSS Preset K on 8 GB+ / RTX 50xx, MFGUnlocker OFF
+/// on RTX 50xx & AMD, Lazy Pipelines OFF) and writes `settings.ini` when
+/// `force_overwrite` is true or when `settings.ini` does not already exist.
+pub fn auto_tune_for_pc(data_dir: &Path, force_overwrite: bool) -> (LaunchOptions, String) {
     let hw = crate::hardware::detect();
     let vram_gb = hw
         .vram_bytes
         .map_or(6.0, |b| b as f64 / (1024.0 * 1024.0 * 1024.0));
-    let gpu_lower = hw
-        .gpu
-        .as_deref()
-        .map(|g| g.to_ascii_lowercase())
-        .unwrap_or_default();
+    let gpu_name = hw.gpu.as_deref().unwrap_or("Unknown GPU");
+    let gpu_lower = gpu_name.to_ascii_lowercase();
     let is_nvidia = gpu_lower.is_empty() || gpu_lower.contains("nvidia");
     // RTX 50-series (Blackwell) has native DLSS 4 Multi-Frame Gen in the driver;
     // loading MFGUnlocker.dll on RTX 50xx causes visual glitches & corruption!
-    let is_rtx_50 = gpu_lower.contains("rtx 50") || gpu_lower.contains("5090")
-        || gpu_lower.contains("5080") || gpu_lower.contains("5070")
-        || gpu_lower.contains("5060") || gpu_lower.contains("5050");
+    let is_rtx_50 = gpu_lower.contains("rtx 50")
+        || gpu_lower.contains("5090")
+        || gpu_lower.contains("5080")
+        || gpu_lower.contains("5070")
+        || gpu_lower.contains("5060")
+        || gpu_lower.contains("5050");
     let workers = (hw.logical_cores / 2).clamp(4, 12) as u8;
 
     let mut launch = LaunchOptions::default();
     launch.subrender_workers = workers;
-    if !is_nvidia || is_rtx_50 {
-        launch.use_mfg_unlocker = false;
-    }
+    launch.lazy_pipelines = false;
+    launch.use_mfg_unlocker = is_nvidia && !is_rtx_50;
+    launch.dlss_preset = if vram_gb <= 6.5 {
+        "E".into()
+    } else {
+        "K".into()
+    };
 
     let (upscaler_mode, tex_detail, draw_scale, density, low_gpu_savers) = if vram_gb <= 6.5 {
         launch.console = "series-s".into();
@@ -179,9 +184,8 @@ fn auto_tune_launch_and_settings(data_dir: &Path) -> LaunchOptions {
         ("quality", "default", "100%", "100%", false)
     };
 
-    // Only write an auto-tuned settings.ini if one does NOT already exist!
     let ini_path = data_dir.join("7952987A").join("settings.ini");
-    if !ini_path.is_file() {
+    if force_overwrite || !ini_path.is_file() {
         if let Some(parent) = ini_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
@@ -245,7 +249,24 @@ water_surface_wave_sim_quality = low\n",
         let _ = fs::write(&ini_path, content);
     }
 
-    launch
+    let upscaler_label = if is_nvidia {
+        format!("DLSS {upscaler_mode} (Preset {})", launch.dlss_preset)
+    } else {
+        format!("FSR {upscaler_mode}")
+    };
+    let summary = format!(
+        "Geoptimaliseerd voor {gpu_name} ({:.0} GB VRAM): {}, {}, {}, MFGUnlocker {}, Lazy Pipelines UIT.",
+        vram_gb,
+        launch.console,
+        launch.resolution,
+        upscaler_label,
+        if launch.use_mfg_unlocker { "AAN" } else { "UIT" }
+    );
+    (launch, summary)
+}
+
+fn auto_tune_launch_and_settings(data_dir: &Path) -> LaunchOptions {
+    auto_tune_for_pc(data_dir, false).0
 }
 
 /// Use the Windows display language, which may differ from the regional format.

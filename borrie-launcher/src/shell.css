@@ -312,9 +312,20 @@ select:disabled {
   box-shadow: 0 6px 18px rgba(255, 60, 172, 0.34);
 }
 
-.rail-link.vram-clean:disabled {
+.rail-link.vram-clean:disabled,
+.rail-link.auto-opt:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.rail-link.auto-opt {
+  background: linear-gradient(135deg, #162244 0%, #24366b 100%);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+}
+
+.rail-link.auto-opt:hover {
+  background: linear-gradient(135deg, #1d2f5e 0%, #2e4587 100%);
+  border-color: rgba(0, 229, 255, 0.65);
 }
 
 .rail-link:hover {
