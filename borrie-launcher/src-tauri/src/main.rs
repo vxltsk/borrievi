@@ -155,6 +155,77 @@ async fn clean_vram() -> Reply<VramCleanResult> {
 }
 
 #[tauri::command]
+fn coop_mod_status(larp_exe: PathBuf) -> bool {
+    larp_exe
+        .parent()
+        .map(|d| d.join("mods").join("duomp.dll").is_file())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn install_coop_mod(larp_exe: PathBuf) -> Reply<String> {
+    async_runtime::spawn_blocking(move || {
+        let runtime_dir = larp_exe
+            .parent()
+            .context("Could not find runtime directory (set scarlett-engine.exe first)")?;
+        let mods_dir = runtime_dir.join("mods");
+        fs::create_dir_all(&mods_dir).context("Creating runtime/mods directory")?;
+
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .timeout(std::time::Duration::from_secs(180))
+            .user_agent("BorrieVI-Launcher/1.0")
+            .build()
+            .context("Creating HTTP client")?;
+        let resp = client
+            .get("https://github.com/Brody987/duomp/releases/latest/download/Duomp.zip")
+            .send()
+            .context("Downloading Duomp 3D Co-op mod from GitHub")?;
+        ensure!(
+            resp.status().is_success(),
+            "GitHub returned HTTP {}",
+            resp.status()
+        );
+        let bytes = resp.bytes().context("Reading Duomp.zip")?;
+        let mut archive =
+            zip::ZipArchive::new(std::io::Cursor::new(bytes)).context("Opening Duomp.zip")?;
+
+        let mut extracted = 0usize;
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i).context("Reading ZIP entry")?;
+            let raw = file.name().replace('\\', "/");
+            let Some((_, rel)) = raw.split_once("/mods/") else {
+                continue;
+            };
+            if rel.is_empty() || rel.contains("..") {
+                continue;
+            }
+            let dest = mods_dir.join(rel);
+            if file.is_dir() {
+                fs::create_dir_all(&dest)?;
+            } else {
+                if let Some(parent) = dest.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let mut out = fs::File::create(&dest)?;
+                std::io::copy(&mut file, &mut out)?;
+                extracted += 1;
+            }
+        }
+        ensure!(
+            mods_dir.join("duomp.dll").is_file(),
+            "duomp.dll was not found inside Duomp.zip"
+        );
+        Ok(format!(
+            "3D Co-op Mod (Duomp) geïnstalleerd ({extracted} bestanden in {})! Start de game en druk in-game op F2/F3 om te hosten of joinen.",
+            mods_dir.display()
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn hardware_info() -> hardware::Hardware {
     hardware::detect()
 }
@@ -480,6 +551,8 @@ fn main() {
             open_logs,
             open_link,
             clean_vram,
+            coop_mod_status,
+            install_coop_mod,
             pc_checks,
             pc_fix,
             find_saves,

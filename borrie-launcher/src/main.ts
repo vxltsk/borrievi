@@ -3478,6 +3478,7 @@ const mpState: {
   chat: { from: string; text: string }[]
   error: string
   ws: WebSocket | null
+  coopInstalled: boolean
 } = {
   host: '127.0.0.1:7778',
   name: 'Borrie',
@@ -3490,6 +3491,7 @@ const mpState: {
   chat: [],
   error: '',
   ws: null,
+  coopInstalled: false,
 }
 
 function mpDisconnect(): void {
@@ -3588,6 +3590,18 @@ function renderMultiplayer(): string {
     : '<div class="runtime-detail">Connect to a BorrieVI VPS server to chat & sync.</div>'
 
   return `
+    <section class="card" style="padding:18px;margin-bottom:14px;border-color:rgba(0,229,255,0.35);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 class="runtime-title" style="margin:0;">Full 3D Co-op Mod (Players, Cars, Outfits, Weather & Police)</h2>
+          <p class="runtime-detail" style="margin:4px 0 0;">Installs <code>duomp.dll</code> directly into <code>runtime\\mods\\</code> so up to 6 friends see each other in 3D, drive cars together, and sync the world (press F2/F3 in-game).</p>
+        </div>
+        <button type="button" class="btn primary" id="mp-coop-btn" data-action="mp-install-coop">
+          ${mpState.coopInstalled ? 'Update 3D Co-op Mod' : 'Install 3D Co-op Mod (1-Click)'}
+        </button>
+      </div>
+    </section>
+
     <section class="card" style="padding:18px;margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
         <div>
@@ -3915,6 +3929,23 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         setNotice(error, true)
       } finally {
         if (btn) btn.disabled = false
+      }
+      break
+    }
+    case 'mp-install-coop': {
+      const btn = document.getElementById('mp-coop-btn') as HTMLButtonElement | null
+      if (btn) {
+        btn.disabled = true
+        btn.textContent = 'Installing…'
+      }
+      try {
+        const msg = await invoke<string>('install_coop_mod', { larpExe: config.paths.larpExe })
+        mpState.coopInstalled = true
+        setNotice(msg)
+      } catch (err) {
+        setNotice(err, true)
+      } finally {
+        if (tab === 'Multiplayer') renderPane()
       }
       break
     }
@@ -4628,7 +4659,7 @@ function mountShell(): void {
               </button>
             </div>
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check GitHub (vxltsk/borrievi) voor BorrieVI updates">
-              <span class="rail-update-ver">v1.0.3</span>
+              <span class="rail-update-ver">v1.0.4</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>
