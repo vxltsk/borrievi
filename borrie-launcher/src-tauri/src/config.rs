@@ -203,7 +203,7 @@ first_person = off\n\
 display_mode = borderless\n\
 frame_rate = 60\n\n\
 [untested]\n\
-max_tex_upgrades_per_frame = 40\n"
+max_tex_upgrades_per_frame = 96\n"
         );
         if low_gpu_savers {
             content.push_str(

@@ -515,16 +515,22 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
-    // BorrieVI verified fast-pipeline, anti-freeze, 6 GB VRAM & smooth driving tuning:
-    // Note: do NOT set LARP_PRELOAD_NO_DEPTH=drawn or low IN_WORLD_PIPELINE_WORKERS,
-    // which causes 500+ graphics_no_depth pipelines to stall & drop draws in-game!
+    // BorrieVI verified loading-screen preloading, anti-freeze, 6 GB VRAM & smooth driving tuning:
+    // Preloads graphics, graphics_no_depth, quad-mask variants, and world-load pipelines on the
+    // loading screen (8 workers) instead of stalling in-game (4 workers fallback for any unseen PSO).
     child
         .env("LARP_FRAME_RATE", "60")
         .env("LARP_DRIVER_CACHE_TRIM", "1")
         .env("LARP_REFLEX_NO_SLEEP", "1")
         .env("LARP_DSTORAGE_WORKERS", "4")
         .env("LARP_INFLATE_CACHE_MB", "128")
+        .env("LARP_PRELOAD", "1")
+        .env("LARP_PRELOAD_NO_DEPTH", "all")
+        .env("LARP_QUAD_PREWARM", "1")
+        .env("LARP_KEEP_DRAWN_PIPELINES", "1")
+        .env("LARP_KEEP_WORLD_LOAD", "1")
         .env("LARP_PIPELINE_WORKERS", "8")
+        .env("LARP_IN_WORLD_PIPELINE_WORKERS", "4")
         .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
         .env("LARP_RT_FAST_TRACE", "top")
