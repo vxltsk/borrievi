@@ -543,9 +543,10 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
-    // BorrieVI verified fast loading-screen preloading, anti-freeze & smooth driving tuning:
-    // Use half the logical cores (4..8) for pipeline workers so 16 GB RAM PCs never hit
-    // SSD pagefile thrashing / desktop freezes while loading.
+    // BorrieVI verified anti-freeze, 6 GB VRAM & smooth driving tuning:
+    // IMPORTANT: Do NOT set LARP_KEEP_DRAWN_PIPELINES / LARP_KEEP_WORLD_LOAD /
+    // LARP_PRELOAD_NO_DEPTH — keeping 80,000+ PSOs pinned bloats driver VRAM by ~600 MB
+    // and pushes 6 GB GPUs into heavy WDDM PCIe paging (9 FPS).
     let cores = std::thread::available_parallelism().map_or(4, usize::from);
     let play_workers = (cores / 2).clamp(4, 8);
     child
@@ -554,10 +555,6 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .env("LARP_REFLEX_NO_SLEEP", "1")
         .env("LARP_DSTORAGE_WORKERS", "4")
         .env("LARP_INFLATE_CACHE_MB", "128")
-        .env("LARP_PRELOAD", "1")
-        .env("LARP_PRELOAD_NO_DEPTH", "shadows")
-        .env("LARP_KEEP_DRAWN_PIPELINES", "1")
-        .env("LARP_KEEP_WORLD_LOAD", "1")
         .env("LARP_PIPELINE_WORKERS", play_workers.to_string())
         .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
