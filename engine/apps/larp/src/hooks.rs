@@ -1062,6 +1062,37 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
 static PHASE_INVOKE: AtomicUsize = AtomicUsize::new(0);
 static PHASE_ID: AtomicUsize = AtomicUsize::new(0);
 static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
+static PHASE_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PHASE_SKIPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn phase_throttle_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_PHASE_THROTTLE")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+    })
+}
+
+/// Staggered temporal time-slicing for slow-changing / far-distance secondary render phases.
+/// Keeps near shadows (cascades 0 & 1), g-buffer, RTGI, lighting, trees, grass, water and HUD
+/// at 100% full rate every frame while spreading far/secondary passes across frames.
+#[inline]
+fn should_skip_phase(id: u32, frame: u64) -> bool {
+    if frame < 120 {
+        return false;
+    }
+    match id {
+        // Cascade shadows 2 (far) & paraboloid point-light shadows: every even frame
+        25 | 21 => (frame & 1) != 0,
+        // Mirror reflection & hair cascade shadows: every odd frame
+        43 | 48 => (frame & 1) == 0,
+        // Reflection map: 1 in 4 frames (slot 1)
+        18 => (frame & 3) != 1,
+        // Cascade shadows 3 (ultra-far) & height map: 1 in 4 frames (slot 3)
+        26 | 34 => (frame & 3) != 3,
+        _ => false,
+    }
+}
 
 /// In place of the title's call of a render phase: the same call, with the
 /// phase named to the layer for as long as it records
@@ -1071,6 +1102,17 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(PHASE_INVOKE.load(Ordering::Acquire)) };
     // SAFETY: the title's record of the phase, which it is about to read.
     let id = unsafe { ((phase + PHASE_ID.load(Ordering::Relaxed)) as *const u32).read_unaligned() };
+    if phase_throttle_on() {
+        let frame = if id == 62 {
+            PHASE_FRAME.fetch_add(1, Ordering::Relaxed) + 1
+        } else {
+            PHASE_FRAME.load(Ordering::Relaxed)
+        };
+        if should_skip_phase(id, frame) {
+            PHASE_SKIPPED.fetch_add(1, Ordering::Relaxed);
+            return 0;
+        }
+    }
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
     let _zone = larp_tracy::Zone::named(names.map_or("title records a phase", |n| n.1));
     let before = larp_hle::cardzones::title_records(names.map(|n| n.0));
@@ -1079,13 +1121,19 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     result
 }
 
-/// In a build that is a profiler's client: detours the title's call of a
-/// render phase in the image at `base`, if it is a build we have it for,
-/// so the zones of the card's time are grouped by the phase whose work
-/// they are. Call before the title runs.
+/// In a build that is a profiler's client (or when `LARP_PHASE_THROTTLE=1`):
+/// detours the title's call of a render phase in the image at `base`, if it is
+/// a build we have it for, so the zones of the card's time are grouped by the
+/// phase whose work they are (and far/secondary phases can be time-sliced).
 pub fn render_phases(blake3_hex: &str, base: usize) {
-    if !larp_tracy::ON {
+    let throttle = phase_throttle_on();
+    if !larp_tracy::ON && !throttle {
         return;
+    }
+    if throttle {
+        tracing::info!(
+            "render phases: staggered temporal time-slicing active (LARP_PHASE_THROTTLE=1: far cascades/reflections/paraboloid)"
+        );
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases";
     let Some(phases) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases) else {

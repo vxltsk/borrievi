@@ -444,9 +444,9 @@ fn cached(
         translate,
         ran: AtomicBool::new(false),
     };
-    // Fast path: O(1) in-RAM lookup from the packed shader bundle (`shaders.bvipack`)
+    // Fast path: O(1) lookup from the packed shader bundle (`shaders.bvipack`)
     if let Some(bytes) = cache.get_packed(&converter, &input) {
-        if let Some(shader) = decode(bytes) {
+        if let Some(shader) = decode(&bytes) {
             HITS.fetch_add(1, Ordering::Relaxed);
             return Ok(shader);
         }
