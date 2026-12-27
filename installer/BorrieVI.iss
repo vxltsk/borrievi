@@ -1,7 +1,7 @@
 ; BorrieVI Windows Installer Script (Inno Setup 6)
 
 #define MyAppName "BorrieVI"
-#define MyAppVersion "1.0.12"
+#define MyAppVersion "1.0.13"
 #define MyAppPublisher "BorrieVI"
 #define MyAppExeName "BorrieVI.exe"
 #define RootDir "C:\Users\borrie\scarlett-recomp"

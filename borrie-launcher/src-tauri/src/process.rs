@@ -549,6 +549,10 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     // and pushes 6 GB GPUs into heavy WDDM PCIe paging (9 FPS).
     let cores = std::thread::available_parallelism().map_or(4, usize::from);
     let play_workers = (cores / 2).clamp(4, 8);
+    let vram_gb = crate::hardware::detect()
+        .vram_bytes
+        .unwrap_or(6 * 1024 * 1024 * 1024) as f64
+        / (1024.0 * 1024.0 * 1024.0);
     child
         .env("LARP_FRAME_RATE", "60")
         .env("LARP_DRIVER_CACHE_TRIM", "1")
@@ -556,16 +560,16 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .env("LARP_DSTORAGE_WORKERS", "4")
         .env("LARP_INFLATE_CACHE_MB", "128")
         .env("LARP_PIPELINE_WORKERS", play_workers.to_string())
-        .env("LARP_PIPELINE_WORKERS", "8")
         .env("LARP_RT_POSITIONS_MB", "96")
         .env("LARP_RT_FAST_TRACE", "top")
         .env("LARP_RT_HALF_RATE", "0")
         .env("LARP_HEAP_DIRECT", "0")
         .env("LARP_OBJECT_DIRECT", "0")
-        .env("LARP_OPT_FEED_UNLOCKED", "0")
         .env("LARP_OPT_RELEASE_HELD", "1")
-        .env("LARP_OPT_VIEW_MIRROR", "1")
-        .env("LARP_THIN_CORES", "1");
+        .env("LARP_OPT_VIEW_MIRROR", "1");
+    if vram_gb <= 6.5 && launch.resolution == "1664x936" {
+        child.env("LARP_UPSCALER_SCALE", "0.45");
+    }
 
     child
         .arg("run")

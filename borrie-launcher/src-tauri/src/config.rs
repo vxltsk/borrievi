@@ -161,21 +161,22 @@ pub fn auto_tune_for_pc(data_dir: &Path, force_overwrite: bool) -> (LaunchOption
     let (upscaler_mode, tex_detail, draw_scale, density, low_gpu_savers) = if vram_gb <= 6.5 {
         launch.console = "series-s".into();
         launch.resolution = "1664x936".into();
-        launch.stream_budget = Some(1000);
+        launch.stream_budget = Some(950);
         launch.kept_mips_mb = Some(32);
-        ("performance", "1 level down", "30%", "35%", true)
+        launch.subrender_workers = 8;
+        ("performance", "1 level down", "30%", "25%", true)
     } else if vram_gb <= 9.5 {
         launch.console = "series-s".into();
         launch.resolution = "1920x1080".into();
         launch.stream_budget = Some(1800);
         launch.kept_mips_mb = Some(64);
-        ("balanced", "1 level down", "55%", "55%", true)
+        ("balanced", "1 level down", "50%", "50%", true)
     } else if vram_gb <= 13.5 {
         launch.console = "series-x".into();
         launch.resolution = "1920x1080".into();
         launch.stream_budget = None;
         launch.kept_mips_mb = Some(256);
-        ("quality", "default", "80%", "80%", false)
+        ("quality", "default", "80%", "75%", false)
     } else {
         launch.console = "series-x".into();
         launch.resolution = "2560x1440".into();
@@ -189,7 +190,11 @@ pub fn auto_tune_for_pc(data_dir: &Path, force_overwrite: bool) -> (LaunchOption
         if let Some(parent) = ini_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let (upscaler, fg_gen, reflex) = if is_nvidia {
+        // On <= 6.5 GB GPUs (RTX 20/30 series without native Ada OFA), AMD FSR 3.1 2x FG
+        // costs ~2.0 ms vs ~7.0 ms for emulated DLSS FG (+3-4 base FPS) while keeping DLSS SR!
+        let (upscaler, fg_gen, reflex) = if is_nvidia && vram_gb <= 6.5 {
+            ("dlss", "fsr", "off")
+        } else if is_nvidia {
             ("dlss", "dlss", "boost")
         } else {
             ("fsr", "fsr", "off")
@@ -198,7 +203,7 @@ pub fn auto_tune_for_pc(data_dir: &Path, force_overwrite: bool) -> (LaunchOption
             "[picture]\n\
 upscaler = {upscaler}\n\
 upscaler_mode = {upscaler_mode}\n\
-upscaler_sharpening = 0.45\n\
+upscaler_sharpening = 0.55\n\
 upscaler_sharpener = cas\n\
 frame_generation = 2x\n\
 frame_generator = {fg_gen}\n\
@@ -217,25 +222,56 @@ first_person = off\n\
 display_mode = borderless\n\
 frame_rate = 60\n\n\
 [untested]\n\
-max_tex_upgrades_per_frame = 96\n"
+max_tex_upgrades_per_frame = 40\n"
         );
         if low_gpu_savers {
             content.push_str(
-                "bvh_quality = low\n\
+                "vrs_enabled = on\n\
+tree_quality = low\n\
+tree_tessellation_enabled = off\n\
+alpha_transmission = low\n\
+grass_lod = 0.25\n\
+tessellation = low\n\
+pom_quality = low\n\
+deepsurface_quality = low\n\
+imposter_quality = low\n\
+tex_lod_scale_slod2 = 2\n\
+tex_lod_scale_slod3 = 4\n\
+tex_lod_scale_slod4 = 8\n\
+bvh_quality = low\n\
+global_illumination_quality = low\n\
+lighting_quality = low\n\
+directional_shadow_quality = low\n\
+local_shadow_quality = low\n\
+subsurface_scatter_quality = low\n\
+rt_directional_shadows = low\n\
+rt_local_shadows = low\n\
 rt_lod_light_shadows = off\n\
-ssro_sample_count = 1\n\
+rt_dynamic_shadows = off\n\
+small_cull_threshold = 4\n\
+directional_screen_space_shadow_quality = 0\n\
+world_height_shadow_quality = 0\n\
 shadow_grass_shadows = low\n\
 shadow_particle_shadows = off\n\
+shadow_long_shadows = off\n\
+shadow_soft_shadows = low\n\
+shadow_alpha_shadow_quality = low\n\
+shadow_alpha_tinted_shadows = off\n\
+ssro_sample_count = 1\n\
 volumetrics_quality = low\n\
 volumetrics_lighting_quality = low\n\
 volumetrics_raymarch_resolution_unclamped = off\n\
 mirror_quality = low\n\
 reflection_quality = low\n\
+hair_gpu_memory_budget = low\n\
 hair_simulation_quality = low\n\
 fur_display_quality = low\n\
 particle_quality = low\n\
 decal_quality = low\n\
-tree_tessellation_enabled = off\n\
+vehicle_hd_count = 2\n\
+vehicle_lod_bias = 0.5\n\
+lens_flares_screen_res_div_exponent = 2\n\
+map_msaa = off\n\
 water_quality = low\n\
 water_lighting_quality = low\n\
 water_reflection_ssr = off\n\
